@@ -1,0 +1,8 @@
+__pycache__/
+*.key
+*.age
+*.gz
+*.sql
+*.sha256
+.env
+.DS_Store

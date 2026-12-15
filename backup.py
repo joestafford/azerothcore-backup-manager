@@ -156,6 +156,16 @@ def sync(items, state, recipient, now, online):
         raise RuntimeError('\n'.join(errors))
 
 
+def read_recipient(path):
+    recipient = path.read_text().strip()
+    if not re.fullmatch(r'age1(?:[a-z0-9]{58}|pq1[a-z0-9]+)', recipient):
+        raise ValueError('Expected one public age recipient')
+    # Validate the checksum and format before contacting the backup server.
+    subprocess.run(['age', '-r', recipient], input=b'', stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, check=True)
+    return recipient
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('action', choices=['fetch', 'verify', 'plan', 'prune', 'status'])
@@ -177,9 +187,7 @@ def main():
             print('Tracked snapshots:', len(state))
             return
         if action == 'fetch':
-            recipient = CONFIG.read_text().strip()
-            if not re.fullmatch('age1[a-z0-9]{58}', recipient):
-                raise ValueError('Expected one public age recipient')
+            recipient = read_recipient(CONFIG)
             sync(inventory(), state, recipient, now, online)
             atomic(BASE / 'last-success', now.isoformat().encode())
             print('Local staging completed', now.isoformat())

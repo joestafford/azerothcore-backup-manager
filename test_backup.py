@@ -38,6 +38,12 @@ class Test(unittest.TestCase):
             identity = root / 'test.key'
             subprocess.run(['age-keygen', '-o', identity], check=True, stderr=subprocess.PIPE)
             recipient = subprocess.check_output(['age-keygen', '-y', identity], text=True).strip()
+            config = root / 'recipient.txt'
+            config.write_text(recipient + '\n')
+            self.assertEqual(b.read_recipient(config), recipient)
+            config.write_text(recipient + '\n' + recipient)
+            with self.assertRaises(ValueError):
+                b.read_recipient(config)
             ssh = [sys.executable, '-B', '-c', 'import export,sys,pathlib; sys.tracebacklimit=0; export.serve(sys.argv[2],pathlib.Path(sys.argv[1]),sys.stdout.buffer)', temp]
             now = b.datetime(2026, 12, 15, 5, tzinfo=b.NY)
             with patch.multiple(b, SSH=ssh, BASE=root, CLOUD=root / 'drive'):

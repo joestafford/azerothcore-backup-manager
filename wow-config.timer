@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily AzerothCore configuration backup
+
+[Timer]
+OnCalendar=*-*-* 04:05:00 America/New_York
+Persistent=true
+Unit=wow-config.service
+
+[Install]
+WantedBy=timers.target

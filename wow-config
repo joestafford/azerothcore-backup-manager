@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd /var/backups/azerothcore
+exec 9>/run/lock/wow-config.lock
+flock -n 9
+mode=${1:-manual}
+[[ $mode == manual || $mode == daily ]] || exit 2
+lib=/usr/local/lib/wow-config
+user=$(cat "$lib/user")
+home=$(getent passwd "$user" | cut -d: -f6)
+name="azerothcore-$(date +%Y-%m-%d_%H-%M-%S).config.tar.gz.age"
+tmp=$(mktemp -d .config.XXXXXXXX)
+trap 'rm -f -- "$tmp/$name" "$tmp/$name.sha256"; rmdir "$tmp"' EXIT
+runuser -u "$user" -- "$lib/config_capture.py" "$home/azerothcore-wotlk/env/dist/etc" |
+    "$lib/age" -R "$lib/recipient.txt" > "$tmp/$name"
+(cd "$tmp" && sha256sum "$name" > "$name.sha256" && sha256sum -c "$name.sha256")
+publish() {
+    ln "$tmp/$name.sha256" "$1/$name.sha256"
+    ln "$tmp/$name" "$1/$name"
+}
+publish "$mode"
+if [[ $mode == daily ]]; then
+    if [[ $(date +%u) == 7 ]]; then publish weekly; fi
+    if [[ $(date +%d) == 01 ]]; then publish monthly; fi
+    for pair in daily:14 weekly:56 monthly:365; do
+        find "${pair%:*}" -maxdepth 1 -type f -name 'azerothcore-*.config.tar.gz.age' \
+            -mmin "+$(( ${pair#*:} * 1440 ))" -print0 |
+        while IFS= read -r -d '' old; do
+            rm -- "$old" "$old.sha256"
+        done
+    done
+fi

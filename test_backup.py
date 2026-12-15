@@ -68,3 +68,41 @@ class Test(unittest.TestCase):
                 b.sync(items, state, recipient, now, True)
                 with self.assertRaisesRegex(RuntimeError, 'changed'):
                     b.sync({key: '0'*64}, state, recipient, now, True)
+
+    def test_config(self):
+        import config_capture
+        import tarfile
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for folder in ['daily', 'manual', 'weekly', 'monthly', 'modules']:
+                (root / folder).mkdir()
+            for name in (*config_capture.UNITS, 'worldserver.conf', 'authserver.conf',
+                         'modules/demo.conf', 'modules/skip.conf.dist', 'private.key'):
+                (root / name).write_text('synthetic')
+            buf = io.BytesIO()
+            config_capture.capture(root, root, buf)
+            identity = root / 'identity'
+            subprocess.run(['age-keygen', '-o', identity], check=True, stderr=subprocess.PIPE)
+            recipient = subprocess.check_output(['age-keygen', '-y', identity], text=True).strip()
+            key = 'daily/azerothcore-2026-12-15_04-05-00.config.tar.gz.age'
+            data = subprocess.check_output(['age', '-r', recipient], input=buf.getvalue())
+            sha = hashlib.sha256(data).hexdigest()
+            (root / key).write_bytes(data)
+            (root / (key + '.sha256')).write_text(sha + '  ' + Path(key).name)
+            ssh = [sys.executable, '-B', '-c', 'import export,sys,pathlib; export.serve(sys.argv[2],pathlib.Path(sys.argv[1]),sys.stdout.buffer)', temp]
+            now = b.datetime(2026, 12, 15, 5, tzinfo=b.NY)
+            with patch.multiple(b, SSH=ssh, BASE=root / 'mac', CLOUD=root / 'drive'):
+                b.BASE.mkdir()
+                self.assertEqual(b.inventory(), {key: sha})
+                with self.assertRaisesRegex(RuntimeError, 'No daily snapshot'):
+                    b.sync(b.inventory(), {}, recipient, now, True)
+                self.assertEqual((b.BASE / key).read_bytes(), data)
+                clear = subprocess.check_output(['age', '-d', '-i', identity, b.CLOUD / key])
+                with tarfile.open(fileobj=io.BytesIO(clear)) as tar:
+                    self.assertEqual(set(tar.getnames()), {'etc/authserver.conf', 'etc/worldserver.conf',
+                        'etc/modules/demo.conf'} | {'systemd/' + x for x in config_capture.UNITS})
+                with self.assertRaises(ValueError):
+                    b.fetch(key, '0' * 64, root / 'reject', recipient)
+            (root / 'modules/bad.conf').symlink_to(root / 'private.key')
+            with self.assertRaises(OSError):
+                config_capture.capture(root, root, io.BytesIO())

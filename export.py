@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path('/var/backups/azerothcore')
-NAME = re.compile(r'azerothcore-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}\.sql\.gz')
+NAME = re.compile(r'azerothcore-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}\.(?:sql\.gz|config\.tar\.gz\.age)')
 
 
 def inventory(root):
@@ -15,7 +15,7 @@ def inventory(root):
         folder = root / group
         if folder.is_symlink() or not folder.is_dir():
             raise ValueError('Invalid backup directory')
-        for path in folder.glob('azerothcore-*.sql.gz'):
+        for path in folder.glob('azerothcore-*'):
             if not NAME.fullmatch(path.name):
                 continue
             side = folder / (path.name + '.sha256')

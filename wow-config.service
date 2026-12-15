@@ -1,0 +1,8 @@
+[Unit]
+Description=Encrypted AzerothCore configuration snapshot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/wow-config daily
+TimeoutStartSec=5min
+UMask=0077

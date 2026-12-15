@@ -23,7 +23,7 @@ SSH = ['/usr/bin/ssh', '-T', '-oBatchMode=yes', '-oStrictHostKeyChecking=yes',
        '-oForwardAgent=no', '-oClearAllForwardings=yes', '-oConnectTimeout=20',
        '-oServerAliveInterval=30', '-oServerAliveCountMax=3', 'wow-backup']
 NY = ZoneInfo('America/New_York')
-KEY = re.compile(r'(daily|manual)/azerothcore-([0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2})\.sql\.gz')
+KEY = re.compile(r'(daily|manual)/azerothcore-([0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2})\.(?:sql\.gz|config\.tar\.gz\.age)')
 
 
 def parse(key):
@@ -49,6 +49,14 @@ def atomic(path, data):
 
 
 def fetch(key, expected, output, recipient):
+    if key.endswith('.config.tar.gz.age'):
+        # The server already encrypted this archive for the Mac recovery key.
+        with output.open('xb') as target:
+            subprocess.run(SSH + ['get ' + key], stdout=target, check=True)
+        with output.open('rb') as source:
+            if source.readline(64) != b'age-encryption.org/v1\n' or digest(output) != expected:
+                raise ValueError('Invalid encrypted configuration backup')
+        return
     # Stream plaintext directly into age. Validate gzip in parallel with encryption.
     with subprocess.Popen(SSH + ['get ' + key], stdout=subprocess.PIPE) as source, \
             output.open('xb') as target, \
@@ -96,7 +104,7 @@ def inventory():
 
 
 def archive(folder, key):
-    return folder / (key + '.age')
+    return folder / (key if key.endswith('.age') else key + '.age')
 
 
 def sync(items, state, recipient, now, online):
@@ -150,8 +158,12 @@ def sync(items, state, recipient, now, online):
             errors.append(f'{key}: {exc}')
     if not online:
         errors.append('OneDrive folder unavailable')
-    if not any(k.startswith('daily/') and now - timedelta(hours=36) <= parse(k) <= now for k in items):
+    if not any(k.startswith('daily/') and k.endswith('.sql.gz') and now - timedelta(hours=36) <= parse(k) <= now for k in items):
         errors.append('No daily snapshot within 36 hours')
+    if any(k.endswith('.config.tar.gz.age') for k in state) and not any(
+            k.startswith('daily/') and k.endswith('.config.tar.gz.age')
+            and now - timedelta(hours=36) <= parse(k) <= now for k in items):
+        errors.append('No daily configuration snapshot within 36 hours')
     if errors:
         raise RuntimeError('\n'.join(errors))
 
@@ -212,7 +224,7 @@ def main():
             print('Verified managed ciphertext against local manifest')
             return
         if action == 'prune':
-            if not any(k.startswith('daily/') and now - timedelta(hours=36) <= parse(k) <= now
+            if not any(k.startswith('daily/') and k.endswith('.sql.gz') and now - timedelta(hours=36) <= parse(k) <= now
                        for k in state):
                 raise ValueError('No recent daily backup')
         for path in pending:

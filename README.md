@@ -163,3 +163,47 @@ isolated MySQL instance with no production connectivity. The dump names all
 four databases and may replace existing tables. Disable event scheduling,
 check the import exit status, inspect table counts and validate representative
 data before considering recovery tested. Securely dispose of the test environment.
+
+## Optional encrypted server configuration snapshots
+
+On Ubuntu x86-64 the independent wow-config.timer runs at 04:05 Eastern
+and catches up after downtime. It does not restart game services or lock
+MySQL. The game user reads authserver.conf, worldserver.conf and modules/*.conf
+under ~/azerothcore-wotlk/env/dist/etc plus the six named local systemd units
+and their .d/*.conf overrides. See config_capture.py for the exact allowlist.
+Other operating system files, keys, .dist templates, client assets and
+databases are outside this snapshot. Settings can contain passwords.
+The tar stream goes straight to age on the server using the public recipient.
+Only ciphertext and its checksum are published to the existing backup folders.
+The Mac preserves the ciphertext as-is. Keep the matching private key offline.
+
+For the original database-only installation, stage install-config.sh,
+config_capture.py, wow-config, wow-config.service, wow-config.timer and export.py
+in a private server directory with the Mac's public recipient.txt and the
+official age v1.4.0 linux-amd64 release tarball named age-linux.tar.gz.
+Do not commit keys, binaries or archives. The installer checks the release
+digest and the previous endpoint checksum. The current export.py is also accepted.
+Run `sudo bash install-config.sh` as the game administrator. It creates the first
+daily snapshot, updates the restricted endpoint and starts the timer.
+The age tool is private to this service. Update its pinned release and digest
+when upgrading. A recipient change must also be installed on the server.
+
+Check `systemctl list-timers wow-config.timer` and `sudo journalctl -u wow-config.service`.
+Use `sudo /usr/local/sbin/wow-config` for an additional permanent manual copy.
+Server daily, Sunday and first-of-month copies expire after 14, 56 and 365 days
+respectively. Manual copies never expire automatically. The database command
+remains independent. Run the usual Mac fetch and verify commands. Once the Mac
+tracks any config archive, a missing recent daily config raises a separate alert.
+
+To check contents without extracting credentials to disk, use a trusted archive
+and list only names on the recovery machine.
+
+```sh
+set -o pipefail
+age -d -i ~/.config/wow-backup/recovery.key ARCHIVE.config.tar.gz.age | tar -tzf -
+```
+
+Restore into a private empty directory as an unprivileged user. Review paths,
+permissions and unit settings before copying any files onto a replacement host.
+Never unpack directly into a running server. To stop future snapshots, disable
+wow-config.timer with systemctl disable --now. Existing files remain available.

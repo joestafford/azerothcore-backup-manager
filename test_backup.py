@@ -99,10 +99,40 @@ class Test(unittest.TestCase):
                 self.assertEqual((b.BASE / key).read_bytes(), data)
                 clear = subprocess.check_output(['age', '-d', '-i', identity, b.CLOUD / key])
                 with tarfile.open(fileobj=io.BytesIO(clear)) as tar:
-                    self.assertEqual(set(tar.getnames()), {'etc/authserver.conf', 'etc/worldserver.conf',
+                    self.assertEqual(set(tar.getnames()), {'installation.json', 'etc/authserver.conf', 'etc/worldserver.conf',
                         'etc/modules/demo.conf'} | {'systemd/' + x for x in config_capture.UNITS})
                 with self.assertRaises(ValueError):
                     b.fetch(key, '0' * 64, root / 'reject', recipient)
             (root / 'modules/bad.conf').symlink_to(root / 'private.key')
             with self.assertRaises(OSError):
                 config_capture.capture(root, root, io.BytesIO())
+
+    def test_manifest(self):
+        import config_capture as c
+        self.assertEqual(c.public_url('https://user:secret@github.com/org/repo.git?token=x'),
+                         'https://github.com/org/repo.git')
+        self.assertEqual(c.public_url('git@github.com:org/repo.git'), 'https://github.com/org/repo.git')
+        self.assertIsNone(c.public_url('https://private.invalid/org/repo.git'))
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'modules/mod-local').mkdir(parents=True)
+            cmake = root / 'build/CMakeFiles/3.30.1'
+            cmake.mkdir(parents=True)
+            (cmake / 'CMakeCXXCompiler.cmake').write_text('set(CMAKE_CXX_COMPILER_VERSION "21.1.8")')
+            (root / 'build/CMakeCache.txt').write_text(
+                'CMAKE_CACHE_MAJOR_VERSION:INTERNAL=3\nCMAKE_CACHE_MINOR_VERSION:INTERNAL=30\n'
+                'CMAKE_CACHE_PATCH_VERSION:INTERNAL=1\nMODULES:STRING=static\n'
+                'WITH_PASSWORD:STRING=hidden\nCMAKE_CXX_FLAGS:STRING=-DSECRET=hidden\n')
+            binary = root / 'env/dist/bin/worldserver'
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b'AzerothCore rev. abcdef012345 (test)')
+            pid = root / 'proc/42'
+            pid.mkdir(parents=True)
+            (pid / 'comm').write_text('worldserver\n')
+            (pid / 'exe').symlink_to(binary)
+            record = c.installation(root, root / 'proc')
+            self.assertEqual(record['build']['settings'], {'MODULES': 'static'})
+            self.assertEqual(record['build']['compilers']['CXX']['VERSION'], '21.1.8')
+            self.assertIsNone(record['modules'][0]['commit'])
+            self.assertEqual(record['executables']['worldserver']['running'][0]['embedded_revision'],
+                             'abcdef012345')

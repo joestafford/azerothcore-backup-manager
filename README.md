@@ -207,3 +207,38 @@ Restore into a private empty directory as an unprivileged user. Review paths,
 permissions and unit settings before copying any files onto a replacement host.
 Never unpack directly into a running server. To stop future snapshots, disable
 wow-config.timer with systemctl disable --now. Existing files remain available.
+
+### Installation manifest (schema 1)
+
+New encrypted configuration snapshots include installation.json. The collector
+runs as the game user. No separate timer, SSH permission or database change
+is required. For the original configuration collector, stage config_capture.py
+and update-manifest.sh together and run `sudo bash update-manifest.sh`. This
+checks the original collector hash, retains the previous version and makes
+one manual configuration snapshot. For fresh installs use install-config.sh.
+
+The manifest records the UTC collection time, core and module directory names,
+Git HEADs, dirty flags and sanitized GitHub origins. Other origins are omitted.
+It includes selected build/CMakeCache.txt settings, CMake cache version and
+configured compiler IDs and versions from generated CMake metadata. Cached
+module settings can outlive the checkout. Neither directories nor settings
+prove which modules were linked. Installed and readable running server
+executables are identified by SHA-256 and embedded revision when available.
+No binaries, local diffs, branch credentials or raw cache files are included.
+
+Review warnings before recovery. A checkout can be newer than a running
+binary, and embedded build metadata can be stale. A dirty tree requires
+separate preservation of local changes. A missing checkout, build cache or
+process may yield incomplete metadata without blocking configuration backups.
+Older snapshots remain readable without the manifest. To inspect only the
+manifest from a trusted snapshot, stream it locally with:
+
+```sh
+set -o pipefail
+age -d -i ~/.config/wow-backup/recovery.key ARCHIVE.config.tar.gz.age | tar -xzOf - installation.json
+```
+
+For recovery, inspect mismatches first, clone trusted repositories at the
+recorded commits, restore any separately preserved edits and reproduce the
+recorded build choices on an isolated host. Compare results and test before
+deployment. Hashes identify exact files but do not guarantee reproducible builds.

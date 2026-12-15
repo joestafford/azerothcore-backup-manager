@@ -106,6 +106,11 @@ before retrying. Do not delete the manifest to clear errors.
 
 ## Schedule after testing
 
+Before the first scheduled server dump, a manual archive can pass `verify`
+while `fetch` reports a missing daily snapshot. The installer accepts verified
+archives in this case. The freshness alert remains active until a recent daily
+snapshot arrives, and the first healthy fetch writes `last-success`.
+
 ```sh
 python3 install_agent.py
 plutil -lint ~/Library/LaunchAgents/local.wow-backup.plist
